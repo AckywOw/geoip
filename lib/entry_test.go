@@ -336,10 +336,8 @@ func TestEntryFinalized(t *testing.T) {
 			assertErr(t, e.RemovePrefix("2001:db8::/33"), ErrFinalEntry, true)
 			assertErr(t, e.AddPrefixesFromEntry(other), ErrFinalEntry, true)
 			assertErr(t, e.RemovePrefixesFromEntry(other), ErrFinalEntry, true)
-			assertErr(t, e.addIPv4Set(nil), ErrFinalEntry, true)
-			assertErr(t, e.addIPv6Set(nil), ErrFinalEntry, true)
-			assertErr(t, e.removeIPv4Set(nil), ErrFinalEntry, true)
-			assertErr(t, e.removeIPv6Set(nil), ErrFinalEntry, true)
+			assertErr(t, e.AddPrefixesFromEntry(e), ErrFinalEntry, true)
+			assertErr(t, e.RemovePrefixesFromEntry(e), ErrFinalEntry, true)
 
 			got, err := e.MarshalText()
 			if err != nil {
@@ -646,6 +644,116 @@ func TestEntryGetDisabledIPTypes(t *testing.T) {
 			if got4 != tt.want4 || got6 != tt.want6 {
 				t.Errorf("got (%v, %v), want (%v, %v)", got4, got6, tt.want4, tt.want6)
 			}
+		})
+	}
+}
+
+func TestEntryAddRemovePrefixesFromItself(t *testing.T) {
+	all := []string{"1.1.1.0/24", "2001:db8::/32"}
+	tests := []struct {
+		name   string
+		remove bool
+		opts   []IgnoreIPOption
+		want   []string
+	}{
+		{"add", false, nil, all},
+		{"add ignore ipv4", false, []IgnoreIPOption{IgnoreIPv4}, all},
+		{"add ignore ipv6", false, []IgnoreIPOption{IgnoreIPv6}, all},
+		{"remove", true, nil, nil},
+		{"remove ignore ipv4", true, []IgnoreIPOption{IgnoreIPv4}, []string{"1.1.1.0/24"}},
+		{"remove ignore ipv6", true, []IgnoreIPOption{IgnoreIPv6}, []string{"2001:db8::/32"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestEntry("test")
+			for _, p := range all {
+				if err := e.AddPrefix(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			var err error
+			if tt.remove {
+				err = e.RemovePrefixesFromEntry(e, tt.opts...)
+			} else {
+				err = e.AddPrefixesFromEntry(e, tt.opts...)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.isFinalized() {
+				t.Fatal("entry should stay modifiable")
+			}
+
+			got, err := e.MarshalText()
+			if len(tt.want) == 0 {
+				if err == nil {
+					t.Fatalf("expected error for empty entry, got %v", got)
+				}
+				if e.HasIPv4Builder() || e.HasIPv6Builder() {
+					t.Fatal("emptied entry should have no builders")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertStrings(t, got, tt.want)
+		})
+	}
+}
+
+func TestEntryRemoveKeepsMissingBuilders(t *testing.T) {
+	other := newTestEntry("test")
+	_ = other.AddPrefix("1.1.1.0/24")
+	_ = other.AddPrefix("2001:db8::/32")
+
+	e := newTestEntry("test")
+	if err := e.RemovePrefixesFromEntry(other); err != nil {
+		t.Fatal(err)
+	}
+	if e.HasIPv4Builder() || e.HasIPv6Builder() {
+		t.Fatal("removing prefixes should not create builders")
+	}
+}
+
+func TestEntryPrefixFromIPNetAndPrefix(t *testing.T) {
+	tests := []struct {
+		name    string
+		src     any
+		want    string
+		wantErr error
+	}{
+		{"ipv4 net is masked", net.IPNet{IP: net.IP{192, 168, 1, 77}, Mask: net.CIDRMask(24, 32)}, "192.168.1.0/24", nil},
+		{"ipv4-mapped net with ipv4 mask", net.IPNet{IP: net.ParseIP("192.168.1.77"), Mask: net.CIDRMask(24, 32)}, "192.168.1.0/24", nil},
+		{"ipv4-mapped net with ipv6 mask", net.IPNet{IP: net.ParseIP("192.168.1.77"), Mask: net.CIDRMask(120, 128)}, "192.168.1.0/24", nil},
+		{"ipv4-mapped net with short ipv6 mask", net.IPNet{IP: net.ParseIP("192.168.1.77"), Mask: net.CIDRMask(64, 128)}, "", ErrInvalidPrefix},
+		{"ipv6 net is masked", net.IPNet{IP: net.ParseIP("2001:db8::1"), Mask: net.CIDRMask(32, 128)}, "2001:db8::/32", nil},
+		{"ipv6 net with ipv4 mask", net.IPNet{IP: net.ParseIP("2001:db8::1"), Mask: net.CIDRMask(24, 32)}, "", ErrInvalidIPNet},
+		{"ipv4 net with ipv6 mask", net.IPNet{IP: net.IP{192, 168, 1, 77}, Mask: net.CIDRMask(120, 128)}, "", ErrInvalidIPNet},
+		{"net with non-canonical mask", net.IPNet{IP: net.IP{192, 168, 1, 77}, Mask: net.IPMask{255, 0, 255, 0}}, "", ErrInvalidIPNet},
+		{"net with invalid ip", net.IPNet{IP: net.IP{1, 2, 3}, Mask: net.CIDRMask(24, 32)}, "", ErrInvalidIPNet},
+		{"ipv4-mapped prefix is masked", netip.MustParsePrefix("::ffff:192.168.1.77/120"), "192.168.1.0/24", nil},
+		{"ipv4-mapped prefix with short bits", netip.MustParsePrefix("::ffff:192.168.1.77/64"), "", ErrInvalidPrefix},
+		{"ipv4 prefix with invalid bits", netip.PrefixFrom(netip.MustParseAddr("1.1.1.1"), 33), "", ErrInvalidPrefix},
+		{"ipv6 prefix with invalid bits", netip.PrefixFrom(netip.MustParseAddr("2001:db8::1"), 129), "", ErrInvalidPrefix},
+		{"invalid ip", net.IP{1, 2, 3}, "", ErrInvalidIP},
+		{"ipv4-mapped ip", net.ParseIP("1.1.1.1"), "1.1.1.1/32", nil},
+		{"ipv6 ip", net.ParseIP("2001:db8::1"), "2001:db8::1/128", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newTestEntry("test")
+			err := e.AddPrefix(tt.src)
+			assertErr(t, err, tt.wantErr, tt.wantErr != nil)
+			if tt.wantErr != nil {
+				return
+			}
+			got, err := e.MarshalText()
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertStrings(t, got, []string{tt.want})
 		})
 	}
 }

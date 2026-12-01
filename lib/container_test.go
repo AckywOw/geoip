@@ -244,9 +244,9 @@ func TestContainerRemove(t *testing.T) {
 		{name: "prefix with nil option", existing: base, removing: []string{"192.168.1.0/24"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{nil}, want: []string{"192.168.0.0/24", "2001:db8::/32"}},
 		{name: "prefix ignore ipv4", existing: base, removing: []string{"192.168.1.0/24", "2001:db8:8000::/33"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{IgnoreIPv4}, want: []string{"192.168.0.0/23", "2001:db8::/33"}},
 		{name: "prefix ignore ipv6", existing: base, removing: []string{"::ffff:192.168.1.0/120", "2001:db8:8000::/33"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{IgnoreIPv6}, want: []string{"192.168.0.0/24", "2001:db8::/32"}},
-		{name: "prefix on entry missing builders", existing: []string{}, removing: []string{"1.1.1.1", "2001:db8::1"}, rCase: CaseRemovePrefix, want: []string{}},
-		{name: "prefix ignore ipv4 missing builder", existing: []string{}, removing: []string{"2001:db8::1"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{IgnoreIPv4}, want: []string{}},
-		{name: "prefix ignore ipv6 missing builder", existing: []string{}, removing: []string{"1.1.1.1"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{IgnoreIPv6}, want: []string{}},
+		{name: "prefix on entry missing builders", existing: []string{}, removing: []string{"1.1.1.1", "2001:db8::1"}, rCase: CaseRemovePrefix, wantGone: true},
+		{name: "prefix ignore ipv4 missing builder", existing: []string{}, removing: []string{"2001:db8::1"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{IgnoreIPv4}, wantGone: true},
+		{name: "prefix ignore ipv6 missing builder", existing: []string{}, removing: []string{"1.1.1.1"}, rCase: CaseRemovePrefix, opts: []IgnoreIPOption{IgnoreIPv6}, wantGone: true},
 		{name: "prefix empty removing entry", existing: base, removing: []string{}, rCase: CaseRemovePrefix, want: []string{"192.168.0.0/23", "2001:db8::/32"}},
 		{name: "entry", existing: base, rCase: CaseRemoveEntry, wantGone: true},
 		{name: "entry ignore ipv4", existing: base, rCase: CaseRemoveEntry, opts: []IgnoreIPOption{IgnoreIPv4}, want: []string{"192.168.0.0/23"}},
@@ -353,5 +353,40 @@ func TestContainerLookupBrokenBuilder(t *testing.T) {
 				t.Fatalf("expected error, got %v %v %v", got, found, err)
 			}
 		})
+	}
+}
+
+func TestContainerAddRemoveSameEntry(t *testing.T) {
+	c := NewContainer()
+	e := newEntryWith(t, "test", "192.168.0.0/24", "2001:db8::/32")
+	if err := c.Add(e); err != nil {
+		t.Fatal(err)
+	}
+
+	// Adding the stored entry again must neither fail nor finalize it.
+	if err := c.Add(e); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Add(newEntryWith(t, "test", "192.168.1.0/24")); err != nil {
+		t.Fatal(err)
+	}
+	assertStrings(t, entryText(t, c, "test"), []string{"192.168.0.0/23", "2001:db8::/32"})
+
+	c = NewContainer()
+	e = newEntryWith(t, "test", "192.168.0.0/24", "2001:db8::/32")
+	_ = c.Add(e)
+	if err := c.Remove(e, CaseRemovePrefix, IgnoreIPv4); err != nil {
+		t.Fatal(err)
+	}
+	assertStrings(t, entryText(t, c, "test"), []string{"192.168.0.0/24"})
+
+	c = NewContainer()
+	e = newEntryWith(t, "test", "192.168.0.0/24", "2001:db8::/32")
+	_ = c.Add(e)
+	if err := c.Remove(e, CaseRemovePrefix); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.GetEntry("test"); ok || c.Len() != 0 {
+		t.Fatal("emptied entry should be removed")
 	}
 }

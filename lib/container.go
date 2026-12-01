@@ -163,13 +163,15 @@ func (c *container) Remove(entry Entry, rCase CaseRemove, opts ...IgnoreIPOption
 }
 
 func (c *container) Lookup(ipOrCidr string, searchList ...string) ([]string, bool, error) {
-	switch strings.Contains(ipOrCidr, "/") {
-	case true: // CIDR
+	var addr netip.Addr
+	var addrOrPrefix any
+
+	if strings.Contains(ipOrCidr, "/") { // CIDR
 		prefix, err := netip.ParsePrefix(ipOrCidr)
 		if err != nil {
 			return nil, false, err
 		}
-		addr := prefix.Addr()
+		addr = prefix.Addr()
 		if addr.Is4In6() { // IPv4-mapped IPv6 CIDR
 			if prefix.Bits() < 96 {
 				return nil, false, ErrInvalidCIDR
@@ -177,28 +179,21 @@ func (c *container) Lookup(ipOrCidr string, searchList ...string) ([]string, boo
 			addr = addr.Unmap()
 			prefix = netip.PrefixFrom(addr, prefix.Bits()-96)
 		}
-		switch {
-		case addr.Is4():
-			return c.lookup(prefix, IPv4, searchList...)
-		case addr.Is6():
-			return c.lookup(prefix, IPv6, searchList...)
-		}
-
-	case false: // IP
-		addr, err := netip.ParseAddr(ipOrCidr)
+		addrOrPrefix = prefix
+	} else { // IP
+		var err error
+		addr, err = netip.ParseAddr(ipOrCidr)
 		if err != nil {
 			return nil, false, err
 		}
 		addr = addr.Unmap()
-		switch {
-		case addr.Is4():
-			return c.lookup(addr, IPv4, searchList...)
-		case addr.Is6():
-			return c.lookup(addr, IPv6, searchList...)
-		}
+		addrOrPrefix = addr
 	}
 
-	return nil, false, nil
+	if addr.Is4() {
+		return c.lookup(addrOrPrefix, IPv4, searchList...)
+	}
+	return c.lookup(addrOrPrefix, IPv6, searchList...)
 }
 
 func (c *container) lookup(addrOrPrefix any, iptype IPType, searchList ...string) ([]string, bool, error) {

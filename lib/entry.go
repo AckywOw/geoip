@@ -136,6 +136,22 @@ func (e *entry) GetIPv6Set() (*netipx.IPSet, error) {
 	return nil, fmt.Errorf("entry %s has no ipv6 set", e.GetName())
 }
 
+func (e *entry) getPrefixFromAddr(src netip.Addr) (*netip.Prefix, IPType, error) {
+	src = src.Unmap()
+	switch {
+	case src.Is4():
+		prefix := netip.PrefixFrom(src, 32)
+		return &prefix, IPv4, nil
+
+	case src.Is6():
+		prefix := netip.PrefixFrom(src, 128)
+		return &prefix, IPv6, nil
+
+	default:
+		return nil, "", ErrInvalidIPType
+	}
+}
+
 func (e *entry) getPrefixFromIP(src net.IP) (*netip.Prefix, IPType, error) {
 	ip, ok := netip.AddrFromSlice(src)
 	if !ok {
@@ -170,22 +186,6 @@ func (e *entry) getPrefixFromIPNet(src net.IPNet) (*netip.Prefix, IPType, error)
 
 	default:
 		return nil, "", ErrInvalidIPNet
-	}
-}
-
-func (e *entry) getPrefixFromAddr(src netip.Addr) (*netip.Prefix, IPType, error) {
-	src = src.Unmap()
-	switch {
-	case src.Is4():
-		prefix := netip.PrefixFrom(src, 32)
-		return &prefix, IPv4, nil
-
-	case src.Is6():
-		prefix := netip.PrefixFrom(src, 128)
-		return &prefix, IPv6, nil
-
-	default:
-		return nil, "", ErrInvalidIPType
 	}
 }
 

@@ -96,7 +96,9 @@ func (c *container) Add(entry Entry, opts ...IgnoreIPOption) error {
 			entry.SetIPv6Builder(nil)
 		}
 
-		c.entries[name] = entry
+		if entry.HasIPv4Builder() || entry.HasIPv6Builder() {
+			c.entries[name] = entry
+		}
 	}
 
 	return nil

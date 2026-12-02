@@ -28,7 +28,7 @@ func TestNewEntry(t *testing.T) {
 			if got := e.GetName(); got != tt.want {
 				t.Errorf("GetName() = %q, want %q", got, tt.want)
 			}
-			if e.HasIPv4Builder() || e.HasIPv6Builder() || e.hasIPv4Set() || e.hasIPv6Set() || e.isFinalized() {
+			if e.HasIPv4Builder() || e.HasIPv6Builder() || e.hasIPv4Set() || e.hasIPv6Set() || e.IsFinalized() {
 				t.Error("new entry should be empty")
 			}
 		})
@@ -318,13 +318,13 @@ func TestEntryFinalized(t *testing.T) {
 			e := newTestEntry("test")
 			_ = e.AddPrefix("1.1.1.0/24")
 			_ = e.AddPrefix("2001:db8::/32")
-			if e.isFinalized() {
+			if e.IsFinalized() {
 				t.Fatal("entry should not be finalized before its sets are built")
 			}
 			if err := tt.finalize(e); err != nil {
 				t.Fatal(err)
 			}
-			if !e.isFinalized() || !e.hasIPv4Set() || !e.hasIPv6Set() {
+			if !e.IsFinalized() || !e.hasIPv4Set() || !e.hasIPv6Set() {
 				t.Fatal("entry should be finalized with both sets built")
 			}
 
@@ -385,8 +385,8 @@ func TestEntrySetBuilder(t *testing.T) {
 				}
 			}
 			tt.set(e)
-			if e.isFinalized() != tt.wantFinal {
-				t.Fatalf("isFinalized() = %v, want %v", e.isFinalized(), tt.wantFinal)
+			if e.IsFinalized() != tt.wantFinal {
+				t.Fatalf("isFinalized() = %v, want %v", e.IsFinalized(), tt.wantFinal)
 			}
 			got, err := e.MarshalText()
 			if err != nil {
@@ -681,7 +681,7 @@ func TestEntryAddRemovePrefixesFromItself(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if e.isFinalized() {
+			if e.IsFinalized() {
 				t.Fatal("entry should stay modifiable")
 			}
 

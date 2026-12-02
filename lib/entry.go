@@ -13,6 +13,7 @@ type Entry interface {
 	GetName() string
 	GetIPv4Set() (*netipx.IPSet, error)
 	GetIPv6Set() (*netipx.IPSet, error)
+	IsFinalized() bool
 	HasIPv4Builder() bool
 	HasIPv6Builder() bool
 	SetIPv4Builder(builder *netipx.IPSetBuilder)
@@ -45,7 +46,7 @@ func (e *entry) GetName() string {
 	return e.name
 }
 
-func (e *entry) isFinalized() bool {
+func (e *entry) IsFinalized() bool {
 	return e.isFinal
 }
 
@@ -88,7 +89,7 @@ func (e *entry) SetIPv6Builder(builder *netipx.IPSetBuilder) {
 }
 
 func (e *entry) buildIPSet() error {
-	if e.isFinalized() {
+	if e.IsFinalized() {
 		return nil
 	}
 
@@ -300,7 +301,7 @@ func (e *entry) processPrefix(src any) (*netip.Prefix, IPType, error) {
 }
 
 func (e *entry) AddPrefix(cidr any) error {
-	if e.isFinalized() {
+	if e.IsFinalized() {
 		return ErrFinalEntry
 	}
 
@@ -330,7 +331,7 @@ func (e *entry) AddPrefix(cidr any) error {
 }
 
 func (e *entry) RemovePrefix(cidr any) error {
-	if e.isFinalized() {
+	if e.IsFinalized() {
 		return ErrFinalEntry
 	}
 
@@ -412,7 +413,7 @@ func (e *entry) getDisabledIPTypes(opts ...IgnoreIPOption) (disableIPv4, disable
 // checkEntry reports whether the prefixes of e2 can be merged into
 // or removed from the entry.
 func (e *entry) checkEntry(e2 Entry) error {
-	if e.isFinalized() {
+	if e.IsFinalized() {
 		return ErrFinalEntry
 	}
 	if e2 == nil {

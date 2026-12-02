@@ -418,10 +418,11 @@ func (e *entry) checkEntry(e2 Entry) error {
 	if e2 == nil {
 		return ErrInvalidEntry
 	}
-	if e2.GetName() == "" {
+	name2 := strings.ToUpper(strings.TrimSpace(e2.GetName()))
+	if name2 == "" {
 		return ErrInvalidEntryName
 	}
-	if e.GetName() != e2.GetName() {
+	if e.GetName() != name2 {
 		return fmt.Errorf("entry name mismatch, expected `%s`, got `%s`", e.GetName(), e2.GetName())
 	}
 	return nil

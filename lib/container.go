@@ -68,7 +68,7 @@ func (c *container) Add(entry Entry, opts ...IgnoreIPOption) error {
 	if entry == nil {
 		return ErrInvalidEntry
 	}
-	name := entry.GetName()
+	name := strings.ToUpper(strings.TrimSpace(entry.GetName()))
 	if name == "" {
 		return ErrInvalidEntryName
 	}
@@ -108,7 +108,7 @@ func (c *container) Remove(entry Entry, rCase CaseRemove, opts ...IgnoreIPOption
 	if entry == nil {
 		return ErrInvalidEntry
 	}
-	name := entry.GetName()
+	name := strings.ToUpper(strings.TrimSpace(entry.GetName()))
 	if name == "" {
 		return ErrInvalidEntryName
 	}
